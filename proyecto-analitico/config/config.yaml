@@ -1,0 +1,80 @@
+# Configuración del proyecto analítico del Caso A (banca).
+# Nada de lo que hay aquí debe vivir hardcodeado en el código -- ver
+# src/banca/*, que siempre reciben estos valores como parámetros con
+# este archivo como default.
+
+warehouse:
+  # Los valores reales (host/puerto/contraseña) vienen de variables de
+  # entorno -- ver curso-mlops/infra/docker/.env.example. Aquí solo se
+  # documentan los nombres esperados y los defaults de desarrollo local.
+  host_env: WAREHOUSE_HOST
+  port_env: WAREHOUSE_PORT
+  db_env: WAREHOUSE_DB_NAME
+  password_env: DATA_SCIENTIST_BANCA_PASSWORD
+  usuario: data_scientist_banca
+  host_default: localhost
+  port_default: "5433"
+  db_default: dw_curso_mlops
+  esquema: curated_banca
+  tabla: creditos_features
+
+periodos:
+  # Ver "Plan analítico técnico" en caso.md: entrenar en 2022-Q4 (antes
+  # del shock macro del Acto II), validar/evaluar en 2023-Q4 (después).
+  # Nunca mezclar periodos al azar -- es la política de validación
+  # temporal explícita del caso.
+  train: "2022-Q4"
+  eval: "2023-Q4"
+
+features:
+  columna_objetivo: default_90dias
+  columnas_categoricas:
+    tipo_empleo: {asalariado: 0, independiente: 1, informal: 2, desempleado: 3}
+    nivel_educativo: {secundaria: 0, tecnico: 1, pregrado: 2, posgrado: 3}
+  # Mediana real de ratio_deuda_ingreso en 2022-Q4 (ver
+  # 04-stack-tecnico/lab-nivel1-semiautomatizado/src/features.py) -- se
+  # fija como constante documentada, no se recalcula en cada corrida,
+  # para no esconder drift en la imputación misma.
+  imputacion_ratio_deuda_ingreso: 0.319
+
+modelos:
+  estrategia_a:
+    tipo: logistic_regression
+    parametros: {C: 1.0, max_iter: 2000}
+  estrategia_b:
+    tipo: gradient_boosting
+    parametros: {random_state: 42}
+  estrategia_c_segmentada:
+    tipo: gradient_boosting_por_segmento
+    columna_segmento: tipo_empleo
+    parametros: {random_state: 42}
+  nombre_registro_mlflow: scoring-crediticio-banca
+  experimento_mlflow: scoring-crediticio-banca-proyecto-analitico
+  tracking_uri_default: "sqlite:///mlflow.db"
+
+validacion:
+  # Umbral de PSI que dispara alerta accionable (Sprint 1 del caso: "fijar,
+  # por escrito, qué valor de PSI dispara una alerta accionable y quién
+  # actúa sobre ella"). 0.25 es el umbral de industria para "cambio
+  # sustancial de distribución"; el dueño de la acción es el Head of Data
+  # Science (Mateo), quien decide si dispara reentrenamiento o solo
+  # investigación (ver README de este proyecto).
+  psi_umbral_alerta: 0.25
+  psi_dueno: "Head of Data Science (Mateo Lozano)"
+  # Piso de recall aceptable y margen mínimo de mejora en roc_auc -- ver
+  # la política de aceptación de modelos, análoga a la de
+  # 04-stack-tecnico/lab-nivel2-cicd/src/decision.py pero evaluada aquí
+  # como gate de calidad del propio proyecto analítico, no como decisión
+  # de promoción campeón/challenger (esa vive en el lab de CI/CD).
+  recall_minimo_aceptable: 0.03
+  # Columna de segmento sobre la que el caso exige medir sesgo/brecha de
+  # desempeño (Sprint 2, Exhibit 2).
+  columna_segmento_sesgo: tipo_empleo
+  brecha_recall_maxima_aceptable: 0.15
+
+monitoreo:
+  # Umbral de drift para Evidently -- se mantiene igual al de PSI para
+  # que ambas señales (la que ve el data scientist a mano en el notebook,
+  # y la que ve el pipeline automatizado en Nivel 3) disparen la misma
+  # alerta ante el mismo fenómeno.
+  drift_share_umbral: 0.3
