@@ -11,10 +11,10 @@
 
 Compara cualquier par con `git diff <rama-A> <rama-B>` para ver exactamente qué cambia al subir de nivel.
 
-## Nivel 1 — Semi-automatizado (agregado sobre Nivel 0)
+## Nivel 2 — CI/CD automatizado (agregado sobre Nivel 1)
 
-La lógica del notebook manual se migró a un paquete modular (`proyecto-analitico/src/banca/{features,models,validation}/`), instalable e importable desde cualquier lado -- ya no vive solo dentro de las celdas de un notebook.
+Se agregó `proyecto-analitico/pipelines/dag_reentrenamiento.py`: un DAG de Airflow que orquesta el mismo pipeline modular del Nivel 1 -- no reimplementa nada, importa y llama las funciones de `cli.py` (`cargar`, `entrenar`, `validar`) tal como las correrías a mano. Antes de promover un modelo nuevo, el DAG corre la validación completa (`validation/checks.py`, los cuatro chequeos contra el campeón vigente) -- automatiza el reentrenamiento, pero no se salta la prueba contra el modelo campeón antes de reemplazarlo.
 
-Se agregó `lab-nivel1-semiautomatizado/` con tracking de experimentos (MLflow) y versionado de datos (DVC). La razón no es solo técnica: **versionar es una decisión de gobernanza** -- poder reconstruir, meses después, con qué código, qué datos y qué hiperparámetros exactos se entrenó el modelo que tomó una decisión de crédito específica (ver `02-modelos-madurez/modulo-02-versionado.md` en el monorepo del curso). Un notebook manual no puede responder esa pregunta; un experimento trackeado en MLflow, sí.
+`proyecto-analitico/tests/` (pytest) ya viene del Nivel 1 y sigue siendo lo que valida `validation/checks.py` -- este nivel no duplica esas pruebas, las vuelve parte del gate automatizado.
 
 > **Nota de extracción:** este repo asume `curso-mlops` e `infra-curso-mlops` clonados como hermanos (mismo directorio padre) -- ver sus propios READMEs para el detalle de cada dependencia externa (`datasets-sinteticos/`, el stack de Postgres/Airflow/MLflow).
