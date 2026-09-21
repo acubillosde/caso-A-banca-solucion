@@ -1,9 +1,8 @@
 """CLI del proyecto analítico del Caso A -- el mismo punto de entrada que usa el DAG.
 
 `pipelines/dag_reentrenamiento.py` no reimplementa ninguno de estos
-pasos: importa las funciones `cargar`, `entrenar` y `validar`
-definidas aquí mismo y las llama directamente (`monitorear_drift` se
-suma en la rama `nivel-3-gobernanza`). Eso es
+pasos: importa las funciones `cargar`, `entrenar`, `validar` y
+`monitorear_drift` definidas aquí mismo y las llama directamente. Eso es
 intencional (ver regla 3 del refactor): "automatizar" en el Nivel 2 de
 madurez significa orquestar el mismo código que el estudiante ya corrió
 a mano, no reescribirlo para el orquestador.
@@ -13,6 +12,7 @@ Uso:
     python cli.py cargar --periodo 2022-Q4
     python cli.py entrenar --estrategia b --registrar
     python cli.py validar --periodo-train 2022-Q4 --periodo-eval 2023-Q4
+    python cli.py monitorear-drift --periodo-referencia 2022-Q4 --periodo-actual 2023-Q4
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from banca.config import RUTA_CONFIG_DEFAULT, cargar_config
 from banca.data.loader import cargar_creditos_features
 from banca.features.build_features import columnas_features, construir_matriz_features
 from banca.models.train import entrenar as entrenar_modelo
+from banca.monitoring.drift import evaluar_drift, guardar_reporte_html
 from banca.validation.checks import (
     verificar_brecha_sesgo,
     verificar_orden_temporal,
@@ -123,6 +124,35 @@ def validar(
     }
     typer.echo(f"Validación completa: {resultado}")
     return resultado
+
+
+@app.command("monitorear-drift")
+def monitorear_drift(
+    periodo_referencia: Optional[str] = typer.Option(None),
+    periodo_actual: Optional[str] = typer.Option(None),
+    guardar_html: Optional[Path] = typer.Option(None, help="Ruta donde guardar el reporte HTML de Evidently"),
+    config_path: Path = typer.Option(RUTA_CONFIG_DEFAULT, "--config"),
+) -> dict:
+    """Corre el reporte de Evidently sobre periodo_referencia vs. periodo_actual."""
+    config = cargar_config(config_path)
+    periodo_referencia = periodo_referencia or config["periodos"]["train"]
+    periodo_actual = periodo_actual or config["periodos"]["eval"]
+
+    df_referencia = cargar_creditos_features(config, periodo=periodo_referencia)
+    df_actual = cargar_creditos_features(config, periodo=periodo_actual)
+
+    resultado = evaluar_drift(df_referencia, df_actual, config)
+    if guardar_html:
+        ruta = guardar_reporte_html(resultado["reporte"], guardar_html)
+        typer.echo(f"Reporte guardado en {ruta}")
+
+    resumen = {
+        "share_of_drifted_columns": resultado["share_of_drifted_columns"],
+        "dataset_drift_detectado": resultado["dataset_drift_detectado"],
+        "alerta_disparada": resultado["alerta_disparada"],
+    }
+    typer.echo(resumen)
+    return resumen
 
 
 if __name__ == "__main__":

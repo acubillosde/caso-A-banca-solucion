@@ -11,10 +11,13 @@
 
 Compara cualquier par con `git diff <rama-A> <rama-B>` para ver exactamente qué cambia al subir de nivel.
 
-## Nivel 2 — CI/CD automatizado (agregado sobre Nivel 1)
+## Nivel 3 — Gobernanza total (agregado sobre Nivel 2)
 
-Se agregó `proyecto-analitico/pipelines/dag_reentrenamiento.py`: un DAG de Airflow que orquesta el mismo pipeline modular del Nivel 1 -- no reimplementa nada, importa y llama las funciones de `cli.py` (`cargar`, `entrenar`, `validar`) tal como las correrías a mano. Antes de promover un modelo nuevo, el DAG corre la validación completa (`validation/checks.py`, los cuatro chequeos contra el campeón vigente) -- automatiza el reentrenamiento, pero no se salta la prueba contra el modelo campeón antes de reemplazarlo.
+Se agregaron dos piezas de gobernanza continua:
 
-`proyecto-analitico/tests/` (pytest) ya viene del Nivel 1 y sigue siendo lo que valida `validation/checks.py` -- este nivel no duplica esas pruebas, las vuelve parte del gate automatizado.
+- `src/banca/monitoring/drift.py` -- envuelve Evidently AI (`DataDriftPreset`) para detectar cuándo la distribución de las variables de entrada cambió respecto al periodo de entrenamiento, con un umbral de alerta configurable (`config['monitoreo']['drift_share_umbral']`). Ahora `cli.py monitorear-drift` vuelve a estar disponible -- estaba deliberadamente recortado en los niveles 1 y 2, porque monitorear drift sin todavía tener el pipeline modular ni la orquestación automatizada no tenía con qué conectarse.
+- `src/banca/monitoring/explicabilidad.py` -- reporte SHAP (Markdown) con los factores globales que más pesan en las decisiones del modelo vigente y las "tres razones por solicitud" para los casos de mayor riesgo. Este caso tiene una tensión regulatoria específica sobre explicabilidad (Acto II: "un reporte que un solicitante pueda entender") -- este módulo es la respuesta automatizada a esa exigencia, no un extra genérico de MLOps.
+
+Con esto, el ciclo de gobernanza queda completo: monitoreo de drift (¿cambiaron los datos?) + explicabilidad (¿por qué decide lo que decide el modelo vigente?), ambos disparables desde `cli.py` o desde el DAG de Nivel 2.
 
 > **Nota de extracción:** este repo asume `curso-mlops` e `infra-curso-mlops` clonados como hermanos (mismo directorio padre) -- ver sus propios READMEs para el detalle de cada dependencia externa (`datasets-sinteticos/`, el stack de Postgres/Airflow/MLflow).
